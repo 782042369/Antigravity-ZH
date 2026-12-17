@@ -6,6 +6,8 @@
 
 > 非官方工具，与 Google 无关。它会修改客户端安装目录里的文件，不在官方支持范围内，请自行判断是否使用。
 
+> **Mac 用户**：本仓库只支持 Windows。macOS 可看社区独立实验项目 [jchen0102/Antigravity-Native-ZH](https://github.com/jchen0102/Antigravity-Native-ZH)（由 [@jchen0102](https://github.com/jchen0102) 维护，与本仓库无关；在 Apple Silicon 的 2.41.2 上测试可加载内置中文，少量文案如 Knowledge Work、Software Engineering、Remote 仍可能显示英文）。Windows 用户继续用本仓库即可。
+
 ## 原理
 
 Antigravity 客户端其实已经打包了 16 种语言的界面文案（简体中文 6957 条，与英文一一对应），只是语言切换由一个服务端下发的实验开关 `enable-i18n` 控制，目前没有对用户开放，所以界面固定显示英文。
