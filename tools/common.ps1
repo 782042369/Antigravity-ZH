@@ -10,21 +10,34 @@ function Done($ok, $msg) {
     exit ($(if ($ok) { 0 } else { 1 }))
 }
 
+# 把一个可能带引号、空格或根本无效的路径整理成安装目录；不是有效安装目录时返回 $null，不抛错
+function Resolve-InstallDir {
+    param([string]$Path)
+    try {
+        if (-not $Path) { return $null }
+        $p = $Path.Trim().Trim('"').Trim().TrimEnd('\')
+        if (-not $p) { return $null }
+        if (Test-Path -LiteralPath (Join-Path $p 'resources\bin\language_server.exe')) { return $p }
+    } catch { }
+    return $null
+}
+
 function Get-InstallDirs {
     $found = New-Object System.Collections.Generic.List[string]
-    $probe = @(
-        (Join-Path $env:LOCALAPPDATA 'Programs\antigravity'),
-        (Join-Path $env:ProgramFiles 'Antigravity'),
-        (Join-Path ${env:ProgramFiles(x86)} 'Antigravity')
-    )
-    foreach ($p in $probe) {
-        if ($p -and (Test-Path (Join-Path $p 'resources\bin\language_server.exe'))) { $found.Add($p.TrimEnd('\')) }
+    $candidates = New-Object System.Collections.Generic.List[string]
+    foreach ($pair in @(
+            @($env:LOCALAPPDATA, 'Programs\antigravity'),
+            @($env:ProgramFiles, 'Antigravity'),
+            @(${env:ProgramFiles(x86)}, 'Antigravity'))) {
+        if ($pair[0]) { $candidates.Add($pair[0].TrimEnd('\') + '\' + $pair[1]) }
     }
-    $programsDir = Join-Path $env:LOCALAPPDATA 'Programs'
-    if (Test-Path $programsDir) {
-        Get-ChildItem $programsDir -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-            if (Test-Path (Join-Path $_.FullName 'resources\bin\language_server.exe')) { $found.Add($_.FullName.TrimEnd('\')) }
-        }
+    if ($env:LOCALAPPDATA) {
+        try {
+            $programsDir = $env:LOCALAPPDATA.TrimEnd('\') + '\Programs'
+            if (Test-Path -LiteralPath $programsDir) {
+                Get-ChildItem -LiteralPath $programsDir -Directory -ErrorAction SilentlyContinue | ForEach-Object { $candidates.Add($_.FullName) }
+            }
+        } catch { }
     }
     $regRoots = @(
         'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
@@ -32,14 +45,22 @@ function Get-InstallDirs {
         'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
     )
     foreach ($root in $regRoots) {
-        if (-not (Test-Path $root)) { continue }
-        Get-ChildItem $root -ErrorAction SilentlyContinue | ForEach-Object {
-            $props = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
-            if ($props -and $props.DisplayName -like '*Antigravity*' -and $props.InstallLocation) {
-                $loc = $props.InstallLocation.TrimEnd('\')
-                if (Test-Path (Join-Path $loc 'resources\bin\language_server.exe')) { $found.Add($loc) }
+        # 单条注册表记录异常（带引号的路径、不存在的盘符、读不出的键）只跳过，不中断
+        try {
+            if (-not (Test-Path $root)) { continue }
+            foreach ($key in @(Get-ChildItem $root -ErrorAction SilentlyContinue)) {
+                try {
+                    $props = Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction SilentlyContinue
+                    if ($props -and $props.DisplayName -like '*Antigravity*' -and $props.InstallLocation) {
+                        $candidates.Add([string]$props.InstallLocation)
+                    }
+                } catch { }
             }
-        }
+        } catch { }
+    }
+    foreach ($c in $candidates) {
+        $dir = Resolve-InstallDir $c
+        if ($dir) { $found.Add($dir) }
     }
     $seen = @{}
     foreach ($d in $found) {

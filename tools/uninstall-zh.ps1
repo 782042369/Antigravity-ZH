@@ -38,7 +38,7 @@ if (-not $AppDir) {
     $AppDir = Select-InstallDir $patched
 }
 
-$AppDir = $AppDir.TrimEnd('\')
+$AppDir = $AppDir.Trim().Trim('"').Trim().TrimEnd('\')
 $ResDir     = Join-Path $AppDir 'resources'
 $AsarPath   = Join-Path $ResDir 'app.asar'
 $AsarSaved  = Join-Path $ResDir 'app.asar.orig-zh'
