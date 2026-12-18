@@ -43,6 +43,8 @@ $LsBin      = Join-Path $ResDir 'bin\language_server.exe'
 
 if (-not (Test-Path $LsBin)) { Done $false ("[失败] 安装目录不完整：{0}" -f $AppDir) }
 Write-Host ("  安装目录：{0}" -f $AppDir) -ForegroundColor DarkGray
+$exeVer = Get-ClientVersion $AppDir
+if ($exeVer) { Write-Host ("  客户端版本：{0}" -f $exeVer) -ForegroundColor DarkGray }
 
 # ---------- 2. 让用户先退出客户端 ----------
 if (-not (Wait-AppExit $AppDir)) {
@@ -80,13 +82,12 @@ if (Test-Path $AsarPath) {
 } elseif (Test-Path $AsarSaved) {
     $SourceAsar = $AsarSaved
     $fromBackup = $true
-    $bkVer  = Get-AsarVersion $AsarSaved
-    $exeVer = Get-ClientVersion $AppDir
-    if ($bkVer -and $exeVer -and -not $exeVer.StartsWith($bkVer)) {
-        Done $false ("[失败] 备份的 app.asar（{0}）和当前客户端（{1}）版本不一致，没有改动任何文件。请重新安装 Antigravity 后再运行本脚本。" -f $bkVer, $exeVer)
-    }
 } else {
     Done $false '[失败] 安装目录里既没有 app.asar 也没有它的备份，无法继续。请重新安装 Antigravity。'
+}
+$asarVer = Get-AsarVersion $SourceAsar
+if (-not $asarVer -or ($exeVer -and $exeVer -ne $asarVer -and $exeVer -ne "$asarVer.0")) {
+    Done $false ("[失败] 无法确认 {0}（{1}）与客户端（{2}）版本一致。请等更新完成，必要时重新安装 Antigravity。" -f (Split-Path $SourceAsar -Leaf), $asarVer, $exeVer)
 }
 
 # ---------- 4. 从客户端里抽出官方 Web UI（先放到临时目录） ----------
@@ -201,18 +202,22 @@ foreach ($need in @('index.html', 'main.js', 'i18n\zh-CN.json')) {
 Write-Host '  界面资源：OK' -ForegroundColor DarkGray
 
 # ---------- 5. 打开 i18n 开关 ----------
-# 只把 dRe({enabled:<实验开关>, appConfigLocale:...}) 里的 enabled 改成 !0。
-# 语言本身由 --locale zh-CN 注入，不需要改 appConfigLocale。
+# 2.42.0 在初始化之前还会转发 appConfigLocale:a.appConfigLocale。
+# 只定位从 window.__APP_CONFIG__ 读语言的初始化对象，保留 storageService 和语言偏好。
 function Set-I18nEnabled {
     param([string]$Path)
     $t = [IO.File]::ReadAllText($Path)
 
-    $idx = $t.IndexOf('appConfigLocale:', [StringComparison]::Ordinal)
-    if ($idx -lt 0) { return 'notfound' }
+    $anchors = [regex]::Matches($t, '\bappConfigLocale\s*:\s*window\.__APP_CONFIG__\?\.locale\b')
+    if ($anchors.Count -eq 0) { return 'notfound' }
+    if ($anchors.Count -gt 1) { return 'ambiguous' }
+    $idx = $anchors[0].Index
 
-    # 向前找到这段对象字面量的 '{'
+    # 只在初始化调用附近查找；结构变化时避免遍历整个压缩文件。
+    $lower = [Math]::Max(0, $idx - 1024)
+    $upper = [Math]::Min($t.Length, $idx + 1024)
     $depth = 0; $open = -1
-    for ($i = $idx - 1; $i -ge 0; $i--) {
+    for ($i = $idx - 1; $i -ge $lower; $i--) {
         $ch = $t[$i]
         if ($ch -eq '}') { $depth++ }
         elseif ($ch -eq '{') {
@@ -223,7 +228,7 @@ function Set-I18nEnabled {
 
     # 找到匹配的 '}'
     $p = 0; $b = 0; $cD = 0; $inStr = $false; $q = [char]0; $close = -1
-    for ($i = $open + 1; $i -lt $t.Length; $i++) {
+    for ($i = $open + 1; $i -lt $upper; $i++) {
         $ch = $t[$i]
         if ($inStr) {
             if ($ch -eq '\') { $i++ }
@@ -241,7 +246,7 @@ function Set-I18nEnabled {
             $cD--; continue
         }
     }
-    if ($close -lt 0) { return 'notfound' }
+    if ($close -le $idx) { return 'notfound' }
 
     $obj = $t.Substring($open + 1, $close - $open - 1)
 
@@ -269,14 +274,16 @@ function Set-I18nEnabled {
             $seg = $obj.Substring($start, $i - $start)
             $ci = $seg.IndexOf(':')
             if ($ci -ge 0 -and $seg.Substring(0, $ci).Trim() -eq 'enabled') {
+                if ($valStart -ge 0) { return 'ambiguous' }
                 $valStart = $start + $ci + 1; $valEnd = $i
-                break
             }
             $start = $i + 1
         }
     }
     if ($valStart -lt 0) { return 'notfound' }
-    if ($obj.Substring($valStart, $valEnd - $valStart).Trim() -eq '!0') { return 'already' }
+    $value = $obj.Substring($valStart, $valEnd - $valStart).Trim()
+    if ($value -in @('!0', 'true')) { return 'already' }
+    if ($value -notmatch '^[\w$]+\s*\([\s\S]*\)$') { return 'notfound' }
 
     $absStart = $open + 1 + $valStart
     $absEnd   = $open + 1 + $valEnd
@@ -287,6 +294,10 @@ function Set-I18nEnabled {
 
 Write-Host '· 打开官方语言包开关 …'
 $r = Set-I18nEnabled -Path (Join-Path $WebUiStaging 'main.js')
+if ($r -eq 'ambiguous') {
+    Remove-Staging
+    Done $false '[失败] 找到多个可能的语言开关，无法确定修改位置。已停止，没有改动客户端。'
+}
 if ($r -eq 'notfound') {
     Remove-Staging
     Done $false @'
@@ -443,8 +454,9 @@ if (-not $fromBackup) {
 if (Test-Path $OldAppDir) { Remove-Item $OldAppDir -Recurse -Force -ErrorAction SilentlyContinue }
 
 Write-Host ''
-Write-Host '安装完成，现在打开 Antigravity 就是中文界面。' -ForegroundColor Green
-Write-Host '（客户端自动更新后会变回英文，重新双击「一键安装中文」即可。）' -ForegroundColor DarkGray
+Write-Host '安装完成。重新打开 Antigravity，默认使用简体中文。' -ForegroundColor Green
+Write-Host '如仍显示英文，且 Settings → Appearance 中有 Language 选项，请选择简体中文。' -ForegroundColor DarkGray
+Write-Host '客户端更新后若汉化失效，重新双击「一键安装中文」即可。' -ForegroundColor DarkGray
 Write-Host ("工作目录：{0}" -f $WorkDir) -ForegroundColor DarkGray
 if (-not $NoPause) { Read-Host '按回车退出' | Out-Null }
 exit 0
