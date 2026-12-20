@@ -1,62 +1,96 @@
-Antigravity 简体中文界面（v2）
-==============================
+Antigravity 简体中文界面（Windows / macOS）
+===========================================
 
 效果
 ----
 把 Antigravity 桌面客户端的界面从英文换成简体中文（侧边栏、设置页、按钮、提示等）。
-使用客户端自带的官方中文语言包。已适配 Antigravity 2.42.0，
+使用客户端自带的官方中文语言包，不是机翻词库。已适配 Antigravity 2.42.0，
 修复旧脚本提示“找不到语言开关”的问题，保留对 2.41.1 的支持。
 
-用法
-----
 如果 Settings → Appearance → Language 里已经能选择简体中文，直接选择即可。
-否则请按以下步骤操作：
 
+用法（Windows）
+---------------
 1. 完全退出 Antigravity：关掉所有窗口，再到右下角托盘图标右键 → Quit。
-2. 双击「一键安装中文.cmd」。之前用过本工具的用户也可以直接重装。
+2. 双击「一键安装中文.cmd」（之前用过本工具的用户也可以直接重装）。
 3. 重新打开 Antigravity。默认使用简体中文，2.42.0 会优先使用已手动选择的语言。
    若仍显示英文，请检查 Settings → Appearance → Language（如果有此选项）。
 
 想换回英文：双击「卸载-恢复英文.cmd」。
 
+用法（macOS）
+-------------
+1. 完全退出 Antigravity：按 Cmd + Q，或在顶部菜单栏图标上退出。
+2. 双击「macOS一键安装中文.command」，按提示走完。
+   首次下载 ZIP 解压后若被 macOS 拦截提示「无法验证开发者」，可以右键该文件
+   选「打开」，或在终端进入解压目录执行：
+     xattr -dr com.apple.quarantine .
+     ./macOS一键安装中文.command
+3. 重新打开 Antigravity。默认使用简体中文，2.42.0 会优先使用已手动选择的语言。
+   若仍显示英文，请检查 Settings → Appearance → Language（如果有此选项）。
+
+想换回英文：双击「macOS卸载-恢复英文.command」。
+
+macOS 命令行用法（支持 --app-dir、--work-dir、--no-pause 及 sudo）：
+  ./macOS一键安装中文.command --app-dir "/Applications/Antigravity.app" --work-dir "$HOME/Library/Application Support/antigravity-zh" --no-pause
+  若 /Applications/Antigravity.app 为管理员权限安装、提示无写入权限：
+  sudo ./macOS一键安装中文.command
+  sudo ./macOS卸载-恢复英文.command
+
 适用范围
 --------
-- Windows 10 / 11（64 位）
-- Antigravity 桌面客户端（Antigravity.exe，不是浏览器网页版）
-- 安装位置在默认目录或注册表能查到的目录均可，脚本会自动查找
-- 不联网、不需要安装 Node.js / Python，只用 Windows 自带 PowerShell
+- Windows 10 / 11（64 位）：不联网、不需要安装 Node.js / Python，只用 Windows 自带 PowerShell
+- macOS（Intel / Apple Silicon）：不联网、不需要安装 Node.js / Python
+  （优先使用系统 Node.js >= 18，没有时自动复用客户端内置运行时）
+- Antigravity 桌面客户端（不是浏览器网页版）
+- 安装位置在默认目录或系统可查到的目录均可，脚本会自动查找（也可手动指定）
+- 已适配 Antigravity 2.42.0 并保留对 2.41.1 的支持（Windows 同步上游适配，macOS 已在 2.42.0 脚本副本验证）
 
 脚本会先做自检：如果这个版本没有中文语言包、不支持所需参数、或者代码结构
 对不上，会直接停下并提示，不会改动客户端。
 
 改了哪些东西
 ------------
-1. resources\app.asar → 解包成 resources\app 目录，原文件改名为 app.asar.orig-zh
-2. 在 resources\app\dist\languageServer.js 里插入一小段：本机启动 language_server
-   时加上 --locale zh-CN 和 --web_bundle_path（客户端自己支持的参数）。
-   WSL 和远程 SSH 主机上的 language_server 保持原有设置。
-3. 从客户端里抽取官方界面资源到 %LOCALAPPDATA%\antigravity-zh\webui，
+1. 解包 app.asar 并保留备份：
+   - Windows：resources\app.asar → 解包成 resources\app 目录，原文件改名为 app.asar.orig-zh
+   - macOS：Contents/Resources/app.asar → 解包成 Contents/Resources/app 目录，原文件改名为 app.asar.orig-zh
+2. 在 languageServer.js（Windows 为 resources\app\dist\languageServer.js，
+   macOS 为 Contents/Resources/app/dist/languageServer.js）里插入一小段：
+   本机启动 language_server 时加上 --locale zh-CN 和 --web_bundle_path
+   （客户端自己支持的参数）。WSL 和远程 SSH 主机上的 language_server 保持原有设置。
+3. 从客户端里抽取官方界面资源：
+   - Windows：%LOCALAPPDATA%\antigravity-zh\webui
+   - macOS：~/Library/Application Support/antigravity-zh/webui
    只改一处：把官方语言包开关从「跟随实验」改为「开启」。语言包本身不改。
 
-对话记录、登录状态、项目配置都不动。Antigravity.exe 和 language_server.exe 也不改。
+对话记录、登录状态、项目配置都不动。
+Windows 的 Antigravity.exe / language_server.exe 和 macOS 的可执行文件均不做修改。
 
 v2 相比原版的改动
 -----------------
 - 备份不会过期：客户端更新后重新安装，会用新版 app.asar 覆盖旧备份；
   卸载时如果发现客户端已更新，保留新版 app.asar，不会用旧备份覆盖它。
-- 文件先在临时目录里生成并校验。语言开关定位不唯一或客户端版本与
-  app.asar 版本不一致时，停止安装。
+- 安装中途失败不会把客户端弄坏：文件先在临时目录里生成并校验。
+  语言开关定位不唯一或客户端版本与 app.asar 版本不一致时，停止安装。
 - 参数只加给本机的 language_server，不再影响 WSL 和远程 SSH。
-- 退出检测包含托盘后台进程和 language_server，不只看窗口。
-- 卸载脚本也会查注册表里的安装位置，多个安装时让你选。
+- 退出检测包含托盘/后台进程和 language_server，不只看窗口。
+- 卸载脚本也会自动查找多个安装位置并让你选。
 - 不再重复复制 node_modules。
 - 可以直接覆盖安装在原版之上，也可以用它卸载原版留下的改动。
+- macOS 版同样遵循以上备份校验与原子切换/回滚安全设计。
 
 已知情况
 --------
-- 客户端自动更新后如恢复英文，重新双击「一键安装中文.cmd」
-  （脚本会按新版本重新抽取该版本自带的语言包）。
+- 客户端自动更新后如恢复英文，重新双击「一键安装中文.cmd」或
+  「macOS一键安装中文.command」即可（脚本会按新版本重新抽取该版本自带的语言包）。
 - 版本刚更新时，新增的少量文案可能还是英文，属于官方语言包还没收录。
 - 侧边栏里的项目名、模型名、代码、终端输出不翻译。
-- 这类改动不属于官方支持范围，自用为主；随时可用「卸载-恢复英文」还原。
+- 这类改动不属于官方支持范围，自用为主；随时可用卸载脚本还原。
 - 如果装过别的汉化工具，建议先卸载那个，再装本工具，避免互相冲突。
+
+macOS 已知情况与风险提示
+------------------------
+- 修改 Contents/Resources/ 会使 .app 包签名校验失效；本工具不修改可执行文件，
+  也不做重签（避免影响钥匙串与系统隐私权限），日常可正常打开使用。
+- 客户端内置自动更新可能因签名校验失败，届时可先运行「macOS卸载-恢复英文.command」
+  还原后再更新，或手动下载新版 DMG 覆盖安装后重装汉化。
